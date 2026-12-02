@@ -32,12 +32,56 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Extract NEXUS GAME MODE
+        shell: bash
+        run: |
+          ZIP_FILE="NEXUS_GAME_MODE_PonyTown_V1.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: Project ZIP not found: $ZIP_FILE"
+            echo "ZIP files in repository:"
+            find . -type f -name "*.zip"
+            exit 1
+          fi
+
+          mkdir -p game_mode_source
+          unzip -q "$ZIP_FILE" -d game_mode_source
+
+          SETTINGS_FILE=$(find game_mode_source -type f \
+            \( -name "settings.gradle.kts" -o -name "settings.gradle" \) \
+            | head -n 1)
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: Gradle settings file not found."
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Project found at: $PROJECT_DIR"
+
       - name: Build NEXUS GAME MODE
-        run: gradle :app:assembleDebug
+        run: gradle -p "$PROJECT_DIR" assembleDebug
+
+      - name: Find APK
+        shell: bash
+        run: |
+          APK_PATH=$(find "$PROJECT_DIR" -type f \
+            -path "*/build/outputs/apk/debug/*.apk" \
+            | head -n 1)
+
+          if [ -z "$APK_PATH" ]; then
+            echo "ERROR: APK was not generated."
+            exit 1
+          fi
+
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+          echo "APK found: $APK_PATH"
 
       - name: Upload NEXUS GAME MODE APK
         uses: actions/upload-artifact@v4
         with:
           name: NEXUS-GAME-MODE-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APK_PATH }}
           if-no-files-found: error
